@@ -166,6 +166,7 @@ impl Parser {
 
                         self.buf[1] = byte;
                     } else {
+                        self.reset();
                         return Some((
                             Err(ParseError::InvalidLength { len: byte }),
                             reader.remaining(),
@@ -429,6 +430,26 @@ mod tests {
                 _ => panic!("unexpected packet type"),
             }
         }
+    }
+
+    #[test]
+    fn iter_packets_recovers_after_invalid_length() {
+        let frame = [
+            SYNC_BYTE, 12, 0x14, 16, 19, 99, 151, 1, 2, 3, 8, 88, 148, 252,
+        ];
+        let mut data = [SYNC_BYTE, 1].to_vec();
+        data.extend_from_slice(&frame);
+        data.extend_from_slice(&frame);
+
+        let mut parser = Parser::new(ParserConfig::default());
+        let mut iter = parser.iter_packets(&data);
+        assert!(matches!(
+            iter.next(),
+            Some(Err(super::ParseError::InvalidLength { len: 1 }))
+        ));
+        assert!(matches!(iter.next(), Some(Ok(Packet::LinkStatistics(_)))));
+        assert!(matches!(iter.next(), Some(Ok(Packet::LinkStatistics(_)))));
+        assert!(iter.next().is_none());
     }
 
     #[test]
